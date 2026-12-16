@@ -30,7 +30,7 @@ public static class EngineErrorAnalyzer
             {
                 2 or 3 => Issue("WIN32_PATH_NOT_FOUND", "Не найден файл или путь",
                     "Windows не смогла найти исполняемый файл или один из указанных путей.",
-                    "Повторно выберите корневую папку Windows Bundle Zapret и проверьте расположение winws.exe."),
+                    "Повторно выберите корневую папку Windows Bundle Zapret и проверьте расположение winws2.exe или winws.exe."),
                 5 => Issue("WIN32_ACCESS_DENIED", "Доступ запрещён",
                     "Windows отказала в доступе к операции запуска или системному ресурсу.",
                     "Проверьте права администратора, защитное ПО и журнал Windows. Не отключайте защиту целиком."),
@@ -38,7 +38,7 @@ public static class EngineErrorAnalyzer
                     "Windows не смогла загрузить один из необходимых модулей.",
                     "Проверьте комплектность Windows Bundle: cygwin1.dll, WinDivert.dll и соответствие разрядности."),
                 193 => Issue("WIN32_BAD_EXE_FORMAT", "Неподходящий формат EXE",
-                    "Файл winws.exe повреждён либо имеет неподдерживаемый формат.",
+                    "Файл winws2.exe или winws.exe повреждён либо имеет неподдерживаемый формат.",
                     "Заново распакуйте официальный Windows Bundle в отдельную папку и выберите его заново."),
                 577 => Issue("WIN32_INVALID_IMAGE_HASH", "Windows заблокировала драйвер",
                     "Проверка подписи или целостности драйвера завершилась отказом.",
@@ -53,8 +53,8 @@ public static class EngineErrorAnalyzer
         }
 
         if (exception is FileNotFoundException)
-            return Issue("FILE_NOT_FOUND", "Не найден winws.exe", exception.Message,
-                "Выберите папку распакованного Windows Bundle Zapret, содержащую winws.exe.");
+            return Issue("FILE_NOT_FOUND", "Не найден winws2.exe или winws.exe", exception.Message,
+                "Выберите папку распакованного Windows Bundle Zapret, содержащую winws2.exe или winws.exe.");
         if (exception is UnauthorizedAccessException)
             return Issue("ACCESS_DENIED", "Недостаточно прав", exception.Message,
                 "Проверьте права доступа к папке и запуск приложения. Не запускайте неизвестные файлы от администратора.");
@@ -70,11 +70,11 @@ public static class EngineErrorAnalyzer
     {
         if (exitCode == 0)
             return new(EngineIssueSeverity.Information, "EXIT_0", "Движок завершился без кода ошибки",
-                "Процесс winws.exe завершился с кодом 0. Это не подтверждает, что фильтрация трафика работала всё время.",
+                "Процесс winws2.exe или winws.exe завершился с кодом 0. Это не подтверждает, что фильтрация трафика работала всё время.",
                 "Если вы не останавливали движок, проверьте выбранный профиль и журнал запуска.");
 
         return Issue("WINWS_EXIT_" + exitCode, "Движок завершился с ошибкой",
-            $"winws.exe завершился с кодом {exitCode}. Сам по себе код не позволяет надёжно определить причину.",
+            $"winws2.exe или winws.exe завершился с кодом {exitCode}. Сам по себе код не позволяет надёжно определить причину.",
             "Проверьте синтаксис аргументов, комплектность Windows Bundle, права доступа и события Code Integrity. Сверьте параметры с документацией используемой версии Zapret.");
     }
 
@@ -84,13 +84,13 @@ public static class EngineErrorAnalyzer
         if (detection?.ExecutablePath is null)
             issues.Add(Issue("ENGINE_NOT_FOUND", "Не найден движок",
                 detection?.Message ?? "Папка Zapret ещё не выбрана.",
-                "Выберите корневую папку Windows Bundle. Сначала проверяется zapret-winws, затем ограниченный резервный поиск."));
+                "Выберите корневую папку Windows Bundle. Сначала проверяются bin и стандартные каталоги, затем ограниченный резервный поиск."));
         else
         {
             if (!detection.HasCygwinDll)
                 issues.Add(Issue("CYGWIN_MISSING", "Отсутствует cygwin1.dll",
                     "Не найдена библиотека cygwin1.dll в каталогах, проверяемых приложением.",
-                    "Проверьте, что извлечён весь Windows Bundle и библиотека находится рядом с winws.exe или в ожидаемом каталоге."));
+                    "Проверьте, что извлечён весь Windows Bundle и библиотека находится рядом с winws2.exe или winws.exe или в ожидаемом каталоге."));
             if (!detection.HasWinDivertDll || !detection.HasWinDivertDriver)
                 issues.Add(Issue("WINDIVERT_FILES_MISSING", "Комплект WinDivert неполный",
                     $"WinDivert.dll: {(detection.HasWinDivertDll ? "найдена" : "не найдена")}; файлы драйвера: {(detection.HasWinDivertDriver ? "найдены" : "не найдены")}.",

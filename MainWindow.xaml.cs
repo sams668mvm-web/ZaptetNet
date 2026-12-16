@@ -314,7 +314,7 @@ public partial class MainWindow : Window
         {
             if (_detection?.ExecutablePath is null)
             {
-                MessageBox.Show("Сначала выберите папку, где находится winws.exe.", "NeVZapret", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Сначала выберите папку, где находится winws2.exe или winws.exe.", "NeVZapret", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 

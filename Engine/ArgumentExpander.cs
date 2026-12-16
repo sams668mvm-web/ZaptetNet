@@ -9,20 +9,19 @@ using System.Text.RegularExpressions;
 namespace NeVZapret.Engine;
 
 /// <summary>
-/// Приводит аргументы, вставленные из .bat-файла zapret, к виду, который понимает winws.exe
+/// Приводит аргументы, вставленные из .bat-файла zapret, к виду, который понимает winws.exe и winws2.exe
 /// при прямом запуске (без cmd.exe): подставляет %BIN%, %LISTS%, %~dp0, %GameFilter%,
-/// переменные окружения, склеивает строки с «^» и отбрасывает префикс «start ... winws.exe».
+/// переменные окружения, склеивает строки с «^» и отбрасывает префикс «start ... winws*.exe».
 /// </summary>
 public static class ArgumentExpander
 {
-    private const string Exe = "winws.exe";
-
     public static string Expand(string raw, string exePath, string? bundleDirectory, out IReadOnlyList<string> unresolved)
     {
         unresolved = Array.Empty<string>();
         if (string.IsNullOrWhiteSpace(raw)) return "";
 
         var exeDir = Path.GetDirectoryName(exePath)!;
+        var exeName = Path.GetFileName(exePath);
         var root = string.IsNullOrWhiteSpace(bundleDirectory) ? exeDir : bundleDirectory!;
         var sep = Path.DirectorySeparatorChar.ToString();
 
@@ -30,11 +29,11 @@ public static class ArgumentExpander
         s = Regex.Replace(s, @"\^[ \t]*\n", " ");            // продолжение строки в .bat
         s = s.Replace('\n', ' ').Replace('\t', ' ');
 
-        // Вставлена вся команда: start "zapret" /min "%BIN%winws.exe" --wf-tcp=...
-        var exeIdx = s.IndexOf(Exe, StringComparison.OrdinalIgnoreCase);
+        // Вставлена вся команда: start "zapret" /min "%BIN%winws2.exe" или "%BIN%winws.exe" --wf-tcp=...
+        var exeMatch = Regex.Match(s, @"(?:winws2|winws)\.exe", RegexOptions.IgnoreCase);
         var firstOption = s.IndexOf("--", StringComparison.Ordinal);
-        if (exeIdx >= 0 && (firstOption < 0 || exeIdx < firstOption))
-            s = s[(exeIdx + Exe.Length)..].TrimStart('"', ' ');
+        if (exeMatch.Success && (firstOption < 0 || exeMatch.Index < firstOption))
+            s = s[(exeMatch.Index + exeMatch.Length)..].TrimStart('"', ' ');
 
         var bin = exeDir.TrimEnd('\\', '/') + sep;
         var lists = FindLists(exeDir, root).TrimEnd('\\', '/') + sep;

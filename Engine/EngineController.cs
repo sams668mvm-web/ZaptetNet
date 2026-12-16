@@ -10,7 +10,7 @@ using System.Text;
 namespace NeVZapret.Engine;
 
 /// <summary>
-/// Запускает и останавливает winws.exe. Приложение уже работает от администратора
+/// Запускает и останавливает процесс Zapret. Приложение уже работает от администратора
 /// (app.manifest), поэтому процесс запускается напрямую, без runas: так работают
 /// Kill/HasExited/ExitCode, и можно перехватывать вывод winws в журнал.
 /// </summary>
@@ -48,17 +48,19 @@ public sealed class EngineController : IDisposable
     public async Task StartAsync(string executable, string workingDirectory, string arguments)
     {
         if (IsRunning) throw new InvalidOperationException("Движок уже запущен.");
-        if (!File.Exists(executable)) throw new FileNotFoundException("winws.exe не найден.", executable);
+        if (!File.Exists(executable)) throw new FileNotFoundException("Исполняемый файл движка не найден.", executable);
         if (string.IsNullOrWhiteSpace(arguments))
             throw new InvalidOperationException("Не заданы аргументы запуска. Выберите или укажите параметры из проверенного профиля Zapret.");
 
         // Чужой winws (например, запущенный из .bat) держит те же дескрипторы WinDivert.
-        var foreign = Process.GetProcessesByName("winws");
+        var foreign = Process.GetProcessesByName("winws")
+            .Concat(Process.GetProcessesByName("winws2"))
+            .GroupBy(p => p.Id).Select(g => g.First()).ToArray();
         if (foreign.Length > 0)
         {
             var pids = string.Join(", ", foreign.Select(p => p.Id));
             foreach (var p in foreign) p.Dispose();
-            throw new InvalidOperationException($"Уже запущен другой winws.exe (PID {pids}). Закройте его (старый zapret / .bat) и повторите.");
+            throw new InvalidOperationException($"Уже запущен другой процесс Zapret (процесс Zapret / winws2.exe, PID {pids}). Закройте его и повторите.");
         }
 
         _process?.Dispose();
@@ -93,8 +95,8 @@ public sealed class EngineController : IDisposable
             catch { code = int.MinValue; }
 
             Log?.Invoke(code == int.MinValue
-                ? "Процесс winws.exe завершился; код выхода получить не удалось."
-                : $"Процесс winws.exe завершился с кодом {code}.");
+                ? "Процесс процесс Zapret завершился; код выхода получить не удалось."
+                : $"Процесс процесс Zapret завершился с кодом {code}.");
 
             if (_starting) { exitedDuringStart.TrySetResult(true); return; }
             ProcessExited?.Invoke(code == int.MinValue ? -1 : code, _stopRequested);
@@ -102,11 +104,11 @@ public sealed class EngineController : IDisposable
 
         try
         {
-            if (!process.Start()) throw new InvalidOperationException("Windows не запустила winws.exe.");
+            if (!process.Start()) throw new InvalidOperationException("Windows не запустила процесс Zapret.");
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             _process = process;
-            Log?.Invoke($"Запущен winws.exe (PID {process.Id}). Ожидается подтверждение фактической работы драйвера.");
+            Log?.Invoke($"Запущен процесс Zapret (PID {process.Id}). Ожидается подтверждение фактической работы драйвера.");
 
             // winws при неверных аргументах / отсутствующем драйвере завершается в первые секунды.
             var first = await Task.WhenAny(exitedDuringStart.Task, Task.Delay(1500));
@@ -114,7 +116,7 @@ public sealed class EngineController : IDisposable
             {
                 string tail;
                 lock (_output) tail = _output.ToString().Trim();
-                throw new InvalidOperationException("winws.exe завершился сразу после запуска." +
+                throw new InvalidOperationException("процесс Zapret завершился сразу после запуска." +
                     (tail.Length > 0 ? Environment.NewLine + "Вывод движка:" + Environment.NewLine + Tail(tail, 800) : " Вывода нет: проверьте аргументы и комплектность bundle."));
             }
         }
@@ -142,7 +144,7 @@ public sealed class EngineController : IDisposable
             if (!process.WaitForExit(5000))
                 Log?.Invoke("Процесс ещё завершает работу; проверьте состояние в диспетчере задач.");
             else
-                Log?.Invoke("Процесс winws.exe остановлен.");
+                Log?.Invoke("Процесс процесс Zapret остановлен.");
         }
         catch (Exception ex) { Log?.Invoke("Ошибка остановки: " + ex.Message); }
     }

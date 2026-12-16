@@ -2,21 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using NeVZapret.Models;
 
 namespace NeVZapret.Engine;
 
+/// <summary>
+/// Находит движок в корне Windows bundle Zapret, включая структуру
+/// zapret-discord-youtube 2.x: bin\winws2.exe.
+/// </summary>
 public static class EngineLocator
 {
+    private static readonly string[] ExecutableNames = { "winws2.exe", "winws.exe" };
     private static readonly string[] PreferredFolders =
     {
-        "zapret-winws", "zapret", "Zapret", "bin", "win"
+        "bin", "zapret-winws", "zapret", "Zapret", "win"
     };
 
-    private const int MaxDirectoriesVisited = 400;
-    private const int MaxDepth = 4;
+    private const int MaxDirectoriesVisited = 500;
+    private const int MaxDepth = 5;
 
     public static EngineDetection Inspect(string? selectedPath)
     {
@@ -29,11 +32,16 @@ public static class EngineLocator
         if (!Directory.Exists(full)) return Empty("Указанная папка не существует.", full);
 
         var exe = FindExecutable(full);
-        if (exe is null) return Empty("В выбранной папке не найден winws.exe. Сначала проверена папка zapret-winws.", full);
+        if (exe is null)
+            return Empty("Не найден winws2.exe или winws.exe. Проверьте, что выбран корень распакованного Windows bundle либо его папка bin.", full);
 
         var exeDir = Path.GetDirectoryName(exe)!;
-        var searchDirs = new[] { exeDir, full, Path.Combine(full, "zapret-winws") }
-            .Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var searchDirs = new[]
+        {
+            exeDir, full, Path.Combine(full, "bin"),
+            Path.Combine(full, "zapret-winws"),
+            Path.GetFullPath(Path.Combine(exeDir, ".."))
+        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
         bool Has(string file) => searchDirs.Any(d => File.Exists(Path.Combine(d, file)));
         var hasCygwin = Has("cygwin1.dll");
@@ -46,25 +54,32 @@ public static class EngineLocator
         if (!hasCygwin) missing.Add("cygwin1.dll");
         if (!hasDll) missing.Add("WinDivert.dll");
         if (!hasDriver) missing.Add("WinDivert64.sys / WinDivert32.sys");
+
+        var executableName = Path.GetFileName(exe);
         var message = missing.Count == 0
-            ? "winws.exe и основные сопутствующие файлы обнаружены. Фактическая загрузка драйвера ещё не подтверждена."
-            : "winws.exe найден. Не обнаружены: " + string.Join(", ", missing) + ".";
+            ? $"{executableName} найден; cygwin1.dll, WinDivert.dll и файл драйвера обнаружены. Фактическая загрузка драйвера проверяется отдельно."
+            : $"{executableName} найден. Не обнаружены: " + string.Join(", ", missing) + ".";
 
         return new(exe, full, hasCygwin, hasDll, hasDriver, message);
     }
 
     private static string? FindExecutable(string root)
     {
+        // Сначала проверяем стандартные каталоги и оба поддерживаемых имени.
         foreach (var folder in PreferredFolders)
-        {
-            var candidate = Path.Combine(root, folder, "winws.exe");
-            if (File.Exists(candidate)) return candidate;
-        }
-        var direct = Path.Combine(root, "winws.exe");
-        if (File.Exists(direct)) return direct;
+            foreach (var name in ExecutableNames)
+            {
+                var candidate = Path.Combine(root, folder, name);
+                if (File.Exists(candidate)) return candidate;
+            }
 
-        // Резервный поиск в ширину: не больше MaxDirectoriesVisited папок и глубины MaxDepth.
-        // Недоступная папка пропускается, а не обрывает весь поиск.
+        foreach (var name in ExecutableNames)
+        {
+            var direct = Path.Combine(root, name);
+            if (File.Exists(direct)) return direct;
+        }
+
+        // Ограниченный поиск в ширину; недоступные каталоги пропускаются.
         var queue = new Queue<(string Path, int Depth)>();
         queue.Enqueue((root, 0));
         var visited = 0;
@@ -75,17 +90,19 @@ public static class EngineLocator
             try
             {
                 if (depth > 0)
-                {
-                    var candidate = Path.Combine(current, "winws.exe");
-                    if (File.Exists(candidate)) return candidate;
-                }
-                if (depth >= MaxDepth) continue;
+                    foreach (var name in ExecutableNames)
+                    {
+                        var candidate = Path.Combine(current, name);
+                        if (File.Exists(candidate)) return candidate;
+                    }
 
+                if (depth >= MaxDepth) continue;
                 foreach (var directory in Directory.EnumerateDirectories(current))
                 {
                     var name = Path.GetFileName(directory);
                     if (name.StartsWith('.') || name.StartsWith('$') ||
-                        name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)) continue;
+                        name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase)) continue;
                     queue.Enqueue((directory, depth + 1));
                 }
             }
