@@ -10,7 +10,7 @@
     <TextBlock Text="NeVZapret" FontSize="28" FontWeight="Bold"/>
     <TextBlock Text="Управление DPI-движком" Foreground="{StaticResource Muted}" FontSize="13"/>
    </StackPanel>
-   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Настройки восстановления" Click="RestartSettingsButton_Click"/><TextBlock Text="v1.2 • ENGINE CONTROL" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Настройки восстановления" Click="RestartSettingsButton_Click"/><TextBlock Text="v1.4 • ZAPRET 2.x" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
   </DockPanel>
   <Grid Grid.Row="1">
    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.05*"/></Grid.ColumnDefinitions>
@@ -29,7 +29,7 @@
     <Border Background="{StaticResource Panel}" CornerRadius="16" Padding="20" Margin="0,0,0,14">
      <StackPanel>
       <TextBlock Text="КОМПОНЕНТЫ" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,0,0,14"/>
-      <TextBlock Text="winws.exe" Foreground="{StaticResource Muted}"/>
+      <TextBlock Text="winws2.exe / winws.exe" Foreground="{StaticResource Muted}"/>
       <TextBlock x:Name="ExeCheck" Text="Не найден" FontSize="15" Margin="0,3,0,12"/>
       <TextBlock Text="cygwin1.dll" Foreground="{StaticResource Muted}"/>
       <TextBlock x:Name="CygwinCheck" Text="Не проверен" FontSize="15" Margin="0,3,0,10"/>
@@ -60,7 +60,7 @@
       <TextBlock Text="ПРОФИЛЬ ЗАПУСКА" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
       <ComboBox x:Name="ProfileCombo" MinHeight="32" SelectionChanged="ProfileCombo_SelectionChanged"/>
       <WrapPanel Margin="0,5,0,0">
-       <Button Content="Сохранить профиль" Click="SaveProfileButton_Click"/>
+       <Button Content="Импортировать .bat" Click="ImportBatchButton_Click"/><Button Content="Сохранить профиль" Click="SaveProfileButton_Click"/>
        <Button Content="Удалить" Click="DeleteProfileButton_Click"/>
       </WrapPanel>
      </StackPanel>

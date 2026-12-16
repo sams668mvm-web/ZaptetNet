@@ -45,7 +45,7 @@ public partial class MainWindow : Window
         _monitorTimer.Start();
         LoadProfiles();
         RefreshState();
-        AddLog("NeVZapret v1.2 готов. Автовосстановление выключено по умолчанию.");
+        AddLog("NeVZapret v1.4 готов. Поддержка профилей BAT и Zapret 2.x включена.");
     }
 
     /// <summary>Вызывается при выходе из Windows: иначе скрытие окна в трей блокирует завершение сеанса.</summary>
@@ -233,8 +233,8 @@ public partial class MainWindow : Window
         DetailText.Text = _detection.Message;
 
         var (state, details) = WinDivertProbe.CheckDevice();
-        DeviceCheck.Text = state == WinDivertDeviceState.Available ? "Доступно" : "Недоступно / не подтверждено";
-        MonitorCheck.Text = state == WinDivertDeviceState.Available ? "Устройство отвечает" : "Устройство не подтверждено";
+        DeviceCheck.Text = state == WinDivertDeviceState.Available ? "Доступно" : "Не загружено (до запуска это нормально)";
+        MonitorCheck.Text = state == WinDivertDeviceState.Available ? "Устройство отвечает" : "Ожидает запуска движка";
         AddLog(_detection.Message);
         AddLog("Проверка устройства WinDivert: " + details);
         RefreshState();
@@ -249,6 +249,30 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(profile.BundlePath)) FolderPathBox.Text = profile.BundlePath;
         _profiles.RememberLastState(FolderPathBox.Text == "Папка не выбрана" ? "" : FolderPathBox.Text, name);
         InspectFolder();
+    }
+
+    private void ImportBatchButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите BAT-профиль Zapret (например, general (ALT).bat)",
+            Filter = "BAT-профили (*.bat)|*.bat|Все файлы (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            ArgumentsBox.Text = BatchProfileImporter.ExtractArguments(dialog.FileName);
+            var suggestedName = Path.GetFileNameWithoutExtension(dialog.FileName);
+            AddLog($"Параметры импортированы из «{Path.GetFileName(dialog.FileName)}». BAT-файл не запускался; импортированные параметры проверьте перед стартом.");
+            MessageBox.Show($"Параметры запуска извлечены из профиля «{suggestedName}».\n\nСохраните их как профиль NeVZapret. Сам BAT-файл приложение не запускало.",
+                "Импорт профиля", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            AddLog("Ошибка импорта BAT-профиля: " + ex.Message);
+            MessageBox.Show(ex.Message, "Не удалось импортировать профиль", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void SaveProfileButton_Click(object sender, RoutedEventArgs e)
@@ -354,7 +378,7 @@ public partial class MainWindow : Window
 
     private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
     {
-        var items = StartupDiagnostics.Run(_detection, ArgumentsBox.Text);
+        var items = StartupDiagnostics.Run(_detection, ArgumentsBox.Text, _engine.IsRunning);
         var issues = EngineErrorAnalyzer.AnalyzeDetection(_detection, ArgumentsBox.Text);
         var report = string.Join(Environment.NewLine + Environment.NewLine,
             items.Select(x => $"{(x.Passed ? "[OK]" : "[!] ")} {x.Name}{Environment.NewLine}{x.Details}"));

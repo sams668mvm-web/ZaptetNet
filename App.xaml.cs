@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
+using System.Diagnostics;
+using System.Security.Principal;
 using System.Windows;
 
 namespace NeVZapret;
@@ -15,10 +17,30 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Fallback на случай, если EXE был опубликован/запущен без embedded manifest.
+        if (!IsAdministrator())
+        {
+            try
+            {
+                var executable = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(executable))
+                    throw new InvalidOperationException("Не удалось определить путь к NeVZapret.exe.");
+                var args = string.Join(" ", Environment.GetCommandLineArgs().Skip(1).Select(QuoteArgument));
+                Process.Start(new ProcessStartInfo(executable, args) { UseShellExecute = true, Verb = "runas" });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Для работы WinDivert необходимы права администратора.\n\n" + ex.Message,
+                    "NeVZapret — требуются права", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            Shutdown();
+            return;
+        }
+
         // Окно может быть не показано (запуск в трее), поэтому завершение — только явное.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
-        const string mutexName = @"Local\NeVZapret_SingleInstance_v12";
+        const string mutexName = @"Local\NeVZapret_SingleInstance_v14";
         _instanceMutex = new Mutex(initiallyOwned: true, mutexName, out bool createdNew);
         _ownsMutex = createdNew;
         if (!createdNew)
@@ -38,6 +60,18 @@ public partial class App : Application
         if (!e.Args.Contains("--minimized", StringComparer.OrdinalIgnoreCase))
             window.Show();
     }
+
+    private static bool IsAdministrator()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch { return false; }
+    }
+
+    private static string QuoteArgument(string value) => "\"" + value.Replace("\"", "\\\"") + "\"";
 
     protected override void OnExit(ExitEventArgs e)
     {

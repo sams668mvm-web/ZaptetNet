@@ -1,4 +1,4 @@
-# NeVZapret v1.2
+# NeVZapret v1.4
 
 Основа: ваш архив v1.1 (WPF, профили, диагностика, трей, ограниченное восстановление движка).
 v1.2 исправляет найденные при ревью ошибки; интерфейс и структура сохранены.
@@ -49,3 +49,11 @@ Windows 10/11 и .NET 8 SDK: `dotnet build -c Release` (или `dotnet publish -
 - Содержимое архива лежит в корне, чтобы распаковывать его прямо в корень репозитория. `.github/workflows/build.yml` проверяет, что найден ровно один `NeVZapret.csproj`.
 
 \n## Поддержка Zapret 2.x (winws2.exe)\n\n- Автопоиск поддерживает `bin\\winws2.exe` и классический `winws.exe`.\n- Поиск сначала проверяет стандартные папки `bin`, `zapret-winws`, `zapret`, затем ограниченно обходит вложенные каталоги.\n- Библиотеки и драйвер проверяются в папке движка и корневых каталогах bundle.\n- Подстановка `%BIN%` указывает на фактическую папку найденного EXE; `%LISTS%` ищется в корне bundle или рядом с движком.\n- Перед запуском проверяются уже работающие процессы `winws` и `winws2`.\n- Аргументы запуска по-прежнему требуется выбрать/вставить из доверенного профиля, совместимого с конкретной версией Zapret. Автоматический выбор конфигурации не выполняется.\n
+
+## v1.4 changes
+- Runtime administrator check with UAC elevation fallback.
+- BAT profile import extracts the winws command and variables defined in the same BAT; the BAT itself is never executed.
+- WinDivert device absence is treated as expected before the engine starts; after start it remains a runtime diagnostic.
+- UI/version labels updated for Zapret 2.x and both winws executable names.
+
+Import profiles only from trusted Zapret distributions. Review the extracted arguments before starting the engine.
