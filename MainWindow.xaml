@@ -1,0 +1,82 @@
+<Window x:Class="NeVZapret.MainWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="NeVZapret" Height="760" Width="1180" MinHeight="680" MinWidth="1000"
+ WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}" Icon="Assets/nevzapret.ico">
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="190"/></Grid.RowDefinitions>
+  <DockPanel Grid.Row="0" Margin="0,0,0,22">
+   <StackPanel DockPanel.Dock="Left">
+    <TextBlock Text="NeVZapret" FontSize="28" FontWeight="Bold"/>
+    <TextBlock Text="Управление DPI-движком" Foreground="{StaticResource Muted}" FontSize="13"/>
+   </StackPanel>
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Настройки восстановления" Click="RestartSettingsButton_Click"/><TextBlock Text="v1.2 • ENGINE CONTROL" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="12,0,0,0"/></StackPanel>
+  </DockPanel>
+  <Grid Grid.Row="1">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.05*"/></Grid.ColumnDefinitions>
+   <Border Grid.Column="0" Background="{StaticResource Panel}" CornerRadius="18" Padding="28" Margin="0,0,18,0">
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Text="СОСТОЯНИЕ ДВИЖКА" Foreground="{StaticResource Muted}" FontSize="12" FontWeight="Bold"/>
+     <TextBlock x:Name="StatusText" Text="Движок не найден" FontSize="27" FontWeight="SemiBold" Margin="0,8,0,6"/>
+     <TextBlock x:Name="DetailText" Text="Выберите папку с Windows bundle Zapret." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,24"/>
+     <Button x:Name="StartStopButton" Content="ЗАПУСТИТЬ ZAPRET" Height="58" FontSize="16" FontWeight="Bold"
+             Background="#176E60" BorderBrush="#27D7B0" Click="StartStopButton_Click"/>
+     <TextBlock Text="Приложение работает от администратора. Переменные %BIN%, %LISTS%, %GameFilter% из .bat подставляются автоматически." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="4,14,4,0"/>
+     <TextBlock x:Name="PidText" Text="PID: —" Foreground="{StaticResource Muted}" Margin="4,8,4,0"/>
+    </StackPanel>
+   </Border>
+   <StackPanel Grid.Column="1">
+    <Border Background="{StaticResource Panel}" CornerRadius="16" Padding="20" Margin="0,0,0,14">
+     <StackPanel>
+      <TextBlock Text="КОМПОНЕНТЫ" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,0,0,14"/>
+      <TextBlock Text="winws.exe" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="ExeCheck" Text="Не найден" FontSize="15" Margin="0,3,0,12"/>
+      <TextBlock Text="cygwin1.dll" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="CygwinCheck" Text="Не проверен" FontSize="15" Margin="0,3,0,10"/>
+      <TextBlock Text="WinDivert.dll" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="DllCheck" Text="Не проверен" FontSize="15" Margin="0,3,0,12"/>
+      <TextBlock Text="WinDivert driver" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="DriverCheck" Text="Не проверен" FontSize="15" Margin="0,3,0,10"/>
+      <TextBlock Text="Состояние устройства WinDivert" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="DeviceCheck" Text="Не проверено" FontSize="13" TextWrapping="Wrap" Margin="0,3,0,8"/>
+      <TextBlock Text="Мониторинг WinDivert" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="MonitorCheck" Text="Ожидание" FontSize="13" TextWrapping="Wrap" Margin="0,3,0,8"/>
+      <TextBlock Text="Доступность Telegram API" Foreground="{StaticResource Muted}"/>
+      <TextBlock x:Name="TelegramCheck" Text="Не проверено" FontSize="13" TextWrapping="Wrap" Margin="0,3,0,6"/>
+      <WrapPanel>
+       <Button Content="Диагностика" Click="DiagnosticsButton_Click"/>
+       <Button Content="Проверить Telegram" Click="TelegramButton_Click"/>
+      </WrapPanel>
+     </StackPanel>
+    </Border>
+    <Border Background="{StaticResource Panel}" CornerRadius="16" Padding="20">
+     <StackPanel>
+      <TextBlock Text="ПАПКА ZAPRET" FontSize="13" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,0,0,10"/>
+      <TextBox x:Name="FolderPathBox" IsReadOnly="True" Text="Папка не выбрана" TextWrapping="Wrap" MinHeight="40"/>
+      <WrapPanel Margin="0,8,0,0">
+       <Button Content="Выбрать папку…" Click="BrowseButton_Click"/>
+       <Button Content="Проверить" Click="InspectButton_Click"/>
+      </WrapPanel>
+      <TextBlock Text="ПРОФИЛЬ ЗАПУСКА" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,12,0,6"/>
+      <ComboBox x:Name="ProfileCombo" MinHeight="32" SelectionChanged="ProfileCombo_SelectionChanged"/>
+      <WrapPanel Margin="0,5,0,0">
+       <Button Content="Сохранить профиль" Click="SaveProfileButton_Click"/>
+       <Button Content="Удалить" Click="DeleteProfileButton_Click"/>
+      </WrapPanel>
+     </StackPanel>
+    </Border>
+   </StackPanel>
+  </Grid>
+  <Border Grid.Row="2" Background="{StaticResource Panel}" CornerRadius="16" Padding="18" Margin="0,18,0,0">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <DockPanel>
+     <TextBlock Text="ПАРАМЕТРЫ ЗАПУСКА" Foreground="{StaticResource Accent}" FontWeight="Bold" FontSize="12"/>
+     <TextBlock Text="Вставьте аргументы из проверенного профиля Zapret" Foreground="{StaticResource Muted}" FontSize="11" DockPanel.Dock="Right"/>
+    </DockPanel>
+    <TextBox x:Name="ArgumentsBox" Grid.Row="1" Margin="0,10,0,0" AcceptsReturn="True" TextWrapping="Wrap"
+             VerticalScrollBarVisibility="Auto" Text=""/>
+   </Grid>
+  </Border>
+ </Grid>
+</Window>
