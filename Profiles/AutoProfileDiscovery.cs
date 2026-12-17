@@ -73,7 +73,7 @@ public static class AutoProfileDiscovery
                         // Fallback: variables defined inside the BAT itself (set "NAME=value").
                         if (unresolved.Count > 0)
                         {
-                            var vars = ReadSetVariables(file);
+                            var vars = ReadSetVariables(file, root);
                             for (var pass = 0; pass < 3 && unresolved.Count > 0 && vars.Count > 0; pass++)
                             {
                                 var substituted = raw;
@@ -128,9 +128,52 @@ public static class AutoProfileDiscovery
     public static AutoProfileCandidate? FindBest(string root, string executablePath, string bundleDirectory) =>
         Search(root, executablePath, bundleDirectory).Best;
 
-    private static Dictionary<string, string> ReadSetVariables(string file)
+    /// <summary>
+    /// Variables that zapret2 packs set at run time through "call service.bat load_youtube_ws".
+    /// The BAT is never executed, so the same defaults are reproduced here (mode from utils\youtube_ws.enabled, default ws-disorder).
+    /// </summary>
+    private static Dictionary<string, string> BuiltinVariables(string file, string root)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var mode = "ws-disorder";
+        try
+        {
+            foreach (var dir in new[] { Path.GetDirectoryName(Path.GetFullPath(file))!, root })
+            {
+                var f = Path.Combine(dir, "utils", "youtube_ws.enabled");
+                if (!File.Exists(f)) continue;
+                var m = Regex.Match(File.ReadAllText(f), @"^\s*mode=([a-z][a-z0-9-]*)\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                if (m.Success) mode = m.Groups[1].Value.ToLowerInvariant();
+                break;
+            }
+        }
+        catch { }
+
+        if (mode == "disabled")
+        {
+            vars["YoutubeWSOptions"] = "";
+            vars["YoutubeWSProfile"] = "";
+            return vars;
+        }
+
+        var actions = mode switch
+        {
+            "ws-fake" => "--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero",
+            "ws-disorder2" => "--lua-desync=multidisorder:pos=1,sld+2,midsld+2,endhost-3:ip_id=zero",
+            _ => "--lua-desync=multidisorder:pos=1,midsld-1:ip_id=zero",
+        };
+        var options = "--wf-tcp-empty=1 --ipcache-hostname=1 --lua-init=@\"%LUA%wssize-compensate.lua\" --lua-init=@\"%LUA%wssize-retry.lua\"";
+        if (mode == "ws-fake") options += " --blob=gz:0x00000000";
+        vars["YoutubeWSOptions"] = options;
+        vars["YoutubeWSProfile"] = "--name=GooglevideoWS --filter-tcp=443 --hostlist-domains=googlevideo.com --payload=all --in-range=-s1 " +
+            "--lua-desync=wssize_first_retry --lua-desync=wssize_compensate --in-range=x --lua-desync=wssize:wsize=1:scale=1 " +
+            "--payload=tls_client_hello " + actions + " --new";
+        return vars;
+    }
+
+    private static Dictionary<string, string> ReadSetVariables(string file, string root)
+    {
+        var result = BuiltinVariables(file, root);
         try
         {
             // Join "^" line continuations so multi-line set values are read whole.
@@ -141,7 +184,7 @@ public static class AutoProfileDiscovery
                 var value = m.Groups[2].Value.Trim().TrimEnd(')').Trim();
                 if (value.EndsWith('"')) value = value[..^1];
                 value = value.Trim();
-                if (!result.ContainsKey(key)) result[key] = value;
+                result[key] = value;
             }
         }
         catch { }
