@@ -1,13 +1,14 @@
-NeVZapret v1.5.4 (патч поверх v1.5.1)
+NeVZapret v1.5.5 (патч поверх v1.5.1)
 
 Файлы (копировать в корень репозитория с заменой):
   Profiles/AutoProfileDiscovery.cs
   tools/Apply-v1.5.1.ps1   (усилен: удаляет только нужные методы)
-  tools/Apply-v1.5.4.ps1   (адаптивное окно)
+  tools/Apply-v1.5.5.ps1   (адаптивное окно)
   .github/workflows/dotnet-desktop.yml
 
 Что изменено:
- - v1.5.4: значения YoutubeWSOptions/YoutubeWSProfile из service.bat (режим из utils\youtube_ws.enabled, по умолчанию ws-disorder).
+ - v1.5.5: .bat читается как в service.bat (пустые строки пропускаются, ^ склеивается), GameFilter=12.
+ - значения YoutubeWSOptions/YoutubeWSProfile из service.bat (режим из utils\youtube_ws.enabled, по умолчанию ws-disorder).
  - чтение set-переменных с многострочными значениями (^).
  - Автопоиск .bat: причины пропуска файлов в логе, чтение set "VAR=..." из .bat,
    лимит времени 5 с. .bat только читаются, не запускаются.

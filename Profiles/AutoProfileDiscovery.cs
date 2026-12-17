@@ -64,7 +64,8 @@ public static class AutoProfileDiscovery
                         var bad = ExcludedNameParts.FirstOrDefault(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
                         if (bad is not null) { Reject(file, $"служебный файл (в имени «{bad}»)"); continue; }
 
-                        var raw = BatchProfileImporter.ExtractArguments(file);
+                        var raw = ExtractWinwsArguments(file);
+                        if (string.IsNullOrWhiteSpace(raw)) raw = BatchProfileImporter.ExtractArguments(file);
                         if (string.IsNullOrWhiteSpace(raw)) { Reject(file, "не найдена команда winws.exe / winws2.exe"); continue; }
 
                         var batDirectory = Path.GetDirectoryName(Path.GetFullPath(file))!;
@@ -128,13 +129,51 @@ public static class AutoProfileDiscovery
     public static AutoProfileCandidate? FindBest(string root, string executablePath, string bundleDirectory) =>
         Search(root, executablePath, bundleDirectory).Best;
 
+    private static readonly Regex WinwsExeRegex = new(@"winws2?\.exe""?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// Reads the winws command exactly like service.bat does: starts at the "start ... winws2.exe" line,
+    /// joins "^" continuation lines and ignores blank lines (as "for /f" does). The BAT is not executed.
+    /// </summary>
+    private static string? ExtractWinwsArguments(string file)
+    {
+        try
+        {
+            var parts = new List<string>();
+            var capturing = false;
+            foreach (var rawLine in File.ReadAllLines(file))
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0) continue;
+                if (!capturing)
+                {
+                    if (!line.StartsWith("start ", StringComparison.OrdinalIgnoreCase)) continue;
+                    var m = WinwsExeRegex.Match(line);
+                    if (!m.Success) continue;
+                    line = line[(m.Index + m.Length)..].Trim();
+                    capturing = true;
+                }
+                var more = line.EndsWith('^');
+                if (more) line = line[..^1].TrimEnd();
+                if (line.Length > 0) parts.Add(line);
+                if (!more) break;
+            }
+            return capturing && parts.Count > 0 ? string.Join(" ", parts) : null;
+        }
+        catch { return null; }
+    }
+
     /// <summary>
     /// Variables that zapret2 packs set at run time through "call service.bat load_youtube_ws".
     /// The BAT is never executed, so the same defaults are reproduced here (mode from utils\youtube_ws.enabled, default ws-disorder).
     /// </summary>
     private static Dictionary<string, string> BuiltinVariables(string file, string root)
     {
-        var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Game filter disabled = port 12 (same defaults as service.bat).
+            ["GameFilter"] = "12", ["GameFilterTCP"] = "12", ["GameFilterUDP"] = "12",
+        };
         var mode = "ws-disorder";
         try
         {

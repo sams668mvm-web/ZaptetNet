@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-# v1.5.4: adaptive window. Wraps the whole window content in a ScrollViewer so that
+# v1.5.5: adaptive window. Wraps the whole window content in a ScrollViewer so that
 # nothing (folder buttons, command box) falls outside the visible area in a small window.
 $xamlFile = Join-Path (Get-Location) "MainWindow.xaml"
 $codeFile = Join-Path (Get-Location) "MainWindow.xaml.cs"
@@ -47,12 +47,12 @@ if (-not $raw.Contains('x:Name="RootScroll"')) {
 }
 
 $code = Get-Content -Raw -Encoding UTF8 $codeFile
-if (-not $code.Contains("// v1.5.4 adaptive size")) {
+if (-not $code.Contains("// v1.5.5 adaptive size")) {
     $m = [regex]::Match($code, 'InitializeComponent\(\);')
     if (-not $m.Success) { throw "Не найден InitializeComponent() в MainWindow.xaml.cs." }
     $clamp = @'
 
-        // v1.5.4 adaptive size: never open larger than the visible work area.
+        // v1.5.5 adaptive size: never open larger than the visible work area.
         {
             var wa = SystemParameters.WorkArea;
             if (!double.IsNaN(Width) && Width > wa.Width - 16) Width = Math.Max(MinWidth, wa.Width - 16);
@@ -65,7 +65,7 @@ if (-not $code.Contains("// v1.5.4 adaptive size")) {
 }
 
 $project = Get-Content -Raw -Encoding UTF8 $projectFile
-$project = [regex]::Replace($project,'<Version>[^<]+</Version>','<Version>1.5.4</Version>')
-$project = [regex]::Replace($project,'<FileVersion>[^<]+</FileVersion>','<FileVersion>1.5.4.0</FileVersion>')
+$project = [regex]::Replace($project,'<Version>[^<]+</Version>','<Version>1.5.5</Version>')
+$project = [regex]::Replace($project,'<FileVersion>[^<]+</FileVersion>','<FileVersion>1.5.5.0</FileVersion>')
 Set-Content $projectFile $project -Encoding UTF8
-Write-Host "NeVZapret v1.5.4 patch applied."
+Write-Host "NeVZapret v1.5.5 patch applied."
