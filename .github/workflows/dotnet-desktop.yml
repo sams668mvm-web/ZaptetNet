@@ -1,4 +1,4 @@
-name: Build NeVZapret v1.5.3
+name: Build NeVZapret v1.5.4
 on:
   push:
     branches: [main]
@@ -26,11 +26,11 @@ jobs:
           if (-not $main.Contains("UpdateBatProfileStatus")) { throw "BAT scan integration missing" }
           if (-not $xaml.Contains('x:Name="BatProfileCheck"')) { throw "BAT diagnostics UI missing" }
           if (-not $xaml.Contains('x:Name="RootScroll"')) { throw "Scroll wrapper missing" }
-          if (-not $project.Contains("<Version>1.5.3</Version>")) { throw "Version is not 1.5.3" }
+          if (-not $project.Contains("<Version>1.5.4</Version>")) { throw "Version is not 1.5.4" }
       - name: Publish
         shell: pwsh
         run: dotnet publish "NeVZapret.csproj" -c Release -r win-x64 --self-contained false -o "publish"
       - uses: actions/upload-artifact@v4
         with:
-          name: NeVZapret-win-x64-v1.5.3
+          name: NeVZapret-win-x64-v1.5.4
           path: publish/
