@@ -1,43 +1,36 @@
-name: Build NeVZapret v1.5
-
+name: Build NeVZapret v1.5.2
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Verify v1.5 patch files
+      - name: Apply v1.5.1 update
         shell: pwsh
-        run: |
-          if (-not (Test-Path "tools/Apply-v1.5.ps1")) { throw "Missing tools/Apply-v1.5.ps1" }
-          if (-not (Test-Path "Profiles/AutoProfileDiscovery.cs")) { throw "Missing Profiles/AutoProfileDiscovery.cs" }
-      - name: Apply NeVZapret v1.5 patch
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.1.ps1
+      - name: Apply v1.5.2 UI update
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File "tools/Apply-v1.5.ps1"
-      - name: Verify v1.5 was applied
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.2.ps1
+      - name: Verify
         shell: pwsh
         run: |
           $main = Get-Content "MainWindow.xaml.cs" -Raw
           $xaml = Get-Content "MainWindow.xaml" -Raw
           $project = Get-Content "NeVZapret.csproj" -Raw
-          if (-not $main.Contains("TryAutoImportProfile")) { throw "Auto profile handler was not added." }
-          if (-not $xaml.Contains("Автопоиск .bat")) { throw "Auto profile button was not added." }
-          if (-not $xaml.Contains("v1.5")) { throw "UI version label was not updated." }
-          if (-not $project.Contains("<Version>1.5.0</Version>")) { throw "Project version was not updated." }
+          if (-not $main.Contains("UpdateBatProfileStatus")) { throw "BAT scan integration missing" }
+          if (-not $xaml.Contains('x:Name="BatProfileCheck"')) { throw "BAT diagnostics UI missing" }
+          if (-not $xaml.Contains('x:Name="RootScroll"')) { throw "Scroll wrapper missing" }
+          if (-not $project.Contains("<Version>1.5.2</Version>")) { throw "Version is not 1.5.2" }
       - name: Publish
         shell: pwsh
         run: dotnet publish "NeVZapret.csproj" -c Release -r win-x64 --self-contained false -o "publish"
-      - name: Upload v1.5 artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: NeVZapret-win-x64-v1.5
+          name: NeVZapret-win-x64-v1.5.2
           path: publish/
