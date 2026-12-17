@@ -1,120 +1,157 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NeVZapret.Engine;
 
 namespace NeVZapret.Profiles;
 
 public sealed record AutoProfileCandidate(string Name, string FilePath, string Arguments, int Score);
+public sealed record AutoProfileSearchResult(AutoProfileCandidate? Best, int BatchFilesFound, int ProfilesParsed, int ProfilesRejected, string Details);
 
-/// <summary>
-/// Ищет подходящий BAT-профиль Zapret, извлекает из него команду winws
-/// и проверяет, что аргументы можно подготовить без неизвестных переменных.
-/// BAT-файлы не запускаются.
-/// </summary>
+/// <summary>Searches the selected Zapret root recursively. BAT files are read, never executed.</summary>
 public static class AutoProfileDiscovery
 {
-    private const int MaxDirectories = 700;
-    private const int MaxDepth = 6;
-    private const long MaxBatchFileSize = 512 * 1024;
-
+    private const int MaxDirectories = 3000;
+    private const int MaxDepth = 10;
+    private const int MaxReasonsShown = 8;
+    private static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(5);
+    private const long MaxBatchFileSize = 1024 * 1024;
     private static readonly string[] ExcludedNameParts =
+        { "install", "uninstall", "service", "blockcheck", "reset", "update", "ipset", "task", "kill", "stop", "remove", "delete" };
+    private static readonly string[] ExcludedDirectories =
+        { ".git", ".vs", "packages", "obj", "$RECYCLE.BIN", "System Volume Information" };
+    private static readonly Regex SetRegex =
+        new(@"^\s*set\s+""?([A-Za-z_][A-Za-z0-9_]*)=(.*?)""?\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
+    public static AutoProfileSearchResult Search(string selectedRoot, string executablePath, string? bundleDirectory)
     {
-        "install", "uninstall", "service", "blockcheck", "check", "reset",
-        "update", "ipset", "task", "kill", "stop", "remove", "delete"
-    };
+        if (string.IsNullOrWhiteSpace(selectedRoot) || !Directory.Exists(selectedRoot))
+            return new(null, 0, 0, 0, "Выбранная корневая папка недоступна.");
 
-    public static AutoProfileCandidate? FindBest(string root, string executablePath, string bundleDirectory)
-    {
-        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
-            return null;
-
-        var selectedRoot = Path.GetFullPath(root);
-        var executableDirectory = Path.GetDirectoryName(Path.GetFullPath(executablePath));
-        var effectiveRoot = Path.GetFileName(selectedRoot).Equals("bin", StringComparison.OrdinalIgnoreCase) &&
-                            string.Equals(selectedRoot, executableDirectory, StringComparison.OrdinalIgnoreCase)
-            ? Directory.GetParent(selectedRoot)?.FullName ?? selectedRoot
-            : selectedRoot;
-
-        var candidates = new List<AutoProfileCandidate>();
+        var root = Path.GetFullPath(selectedRoot);
         var queue = new Queue<(string Path, int Depth)>();
-        queue.Enqueue((effectiveRoot, 0));
+        var candidates = new List<AutoProfileCandidate>();
+        var reasons = new List<string>();
+        var clock = Stopwatch.StartNew();
+        queue.Enqueue((root, 0));
+        var visited = 0; var found = 0; var parsed = 0; var rejected = 0; var errors = 0; var timedOut = false;
 
-        var visited = 0;
+        void Reject(string file, string reason)
+        {
+            rejected++;
+            if (reasons.Count < MaxReasonsShown) reasons.Add($" • {Path.GetFileName(file)}: {reason}");
+        }
+
         while (queue.Count > 0 && visited < MaxDirectories)
         {
+            if (clock.Elapsed > TimeBudget) { timedOut = true; break; }
             var (directory, depth) = queue.Dequeue();
             visited++;
-
             try
             {
                 foreach (var file in Directory.EnumerateFiles(directory, "*.bat", SearchOption.TopDirectoryOnly))
                 {
+                    found++;
                     try
                     {
                         var info = new FileInfo(file);
-                        if (info.Length == 0 || info.Length > MaxBatchFileSize)
-                            continue;
-
                         var name = Path.GetFileNameWithoutExtension(file);
-                        if (ExcludedNameParts.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase)))
-                            continue;
+                        if (info.Length == 0 || info.Length > MaxBatchFileSize) { Reject(file, "пустой или слишком большой файл"); continue; }
+                        var bad = ExcludedNameParts.FirstOrDefault(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
+                        if (bad is not null) { Reject(file, $"служебный файл (в имени «{bad}»)"); continue; }
 
-                        var args = BatchProfileImporter.ExtractArguments(file);
-                        var expanded = ArgumentExpander.Expand(args, executablePath, effectiveRoot, out var unresolved);
+                        var raw = BatchProfileImporter.ExtractArguments(file);
+                        if (string.IsNullOrWhiteSpace(raw)) { Reject(file, "не найдена команда winws.exe / winws2.exe"); continue; }
 
-                        if (unresolved.Count > 0 || string.IsNullOrWhiteSpace(expanded))
-                            continue;
+                        var batDirectory = Path.GetDirectoryName(Path.GetFullPath(file))!;
+                        var expanded = ArgumentExpander.Expand(raw, executablePath, batDirectory, out var unresolved);
 
-                        // Для универсального профиля нужны правила захвата и фильтрации трафика.
-                        if (!expanded.Contains("--wf-", StringComparison.OrdinalIgnoreCase) ||
-                            !expanded.Contains("--filter-", StringComparison.OrdinalIgnoreCase))
-                            continue;
+                        // Fallback: variables defined inside the BAT itself (set "NAME=value").
+                        if (unresolved.Count > 0)
+                        {
+                            var vars = ReadSetVariables(file);
+                            for (var pass = 0; pass < 3 && unresolved.Count > 0 && vars.Count > 0; pass++)
+                            {
+                                var substituted = raw;
+                                var changed = false;
+                                foreach (var u in unresolved)
+                                {
+                                    var key = u.Trim('%');
+                                    if (!vars.TryGetValue(key, out var value)) continue;
+                                    var next = Regex.Replace(substituted, "%" + Regex.Escape(key) + "%",
+                                        value.Replace("$", "$$"), RegexOptions.IgnoreCase);
+                                    if (next != substituted) { substituted = next; changed = true; }
+                                }
+                                if (!changed) break;
+                                raw = substituted;
+                                expanded = ArgumentExpander.Expand(raw, executablePath, batDirectory, out unresolved);
+                            }
+                        }
 
-                        candidates.Add(new AutoProfileCandidate(name, file, expanded, Score(name)));
+                        if (unresolved.Count > 0) { Reject(file, "неизвестные переменные: " + string.Join(", ", unresolved.Take(4))); continue; }
+                        if (string.IsNullOrWhiteSpace(expanded)) { Reject(file, "после подстановки аргументы пусты"); continue; }
+                        if (!expanded.Contains("--wf-", StringComparison.OrdinalIgnoreCase)) { Reject(file, "нет параметров --wf-* (не профиль обхода)"); continue; }
+
+                        parsed++;
+                        candidates.Add(new(name, file, expanded, Score(name)));
                     }
-                    catch
-                    {
-                        // Неподходящие и повреждённые BAT-файлы пропускаются.
-                    }
+                    catch (Exception ex) { Reject(file, "ошибка чтения: " + ex.Message); }
                 }
 
-                if (depth >= MaxDepth)
-                    continue;
-
+                if (depth >= MaxDepth) continue;
                 foreach (var child in Directory.EnumerateDirectories(directory))
                 {
                     var childName = Path.GetFileName(child);
-                    if (childName.StartsWith(".", StringComparison.Ordinal) ||
-                        childName.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) ||
-                        childName.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
+                    if (ExcludedDirectories.Contains(childName, StringComparer.OrdinalIgnoreCase) ||
+                        childName.StartsWith(".", StringComparison.Ordinal)) continue;
                     queue.Enqueue((child, depth + 1));
                 }
             }
-            catch (UnauthorizedAccessException) { }
-            catch (IOException) { }
+            catch (UnauthorizedAccessException) { errors++; }
+            catch (IOException) { errors++; }
         }
 
-        return candidates
-            .OrderByDescending(candidate => candidate.Score)
-            .ThenBy(candidate => candidate.FilePath, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
+        var best = candidates.OrderByDescending(c => c.Score)
+            .ThenBy(c => c.FilePath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        var limit = timedOut ? " Поиск остановлен по таймауту (5 с)." : queue.Count > 0 ? " Достигнут лимит обхода каталогов." : "";
+        var details = $"Корень: {root}. Каталогов проверено: {visited}. BAT найдено: {found}. " +
+            $"Профилей распознано: {parsed}. Пропущено: {rejected}. Ошибок доступа: {errors}." +
+            (best is null ? " Подходящий профиль не распознан." : $" Выбран: {Path.GetFileName(best.FilePath)}.") + limit;
+        if (reasons.Count > 0) details += "\nПричины пропуска:\n" + string.Join("\n", reasons);
+        return new(best, found, parsed, rejected, details);
+    }
+
+    public static AutoProfileCandidate? FindBest(string root, string executablePath, string bundleDirectory) =>
+        Search(root, executablePath, bundleDirectory).Best;
+
+    private static Dictionary<string, string> ReadSetVariables(string file)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (Match m in SetRegex.Matches(File.ReadAllText(file)))
+            {
+                var key = m.Groups[1].Value;
+                var value = m.Groups[2].Value.Trim().Trim('"');
+                if (!result.ContainsKey(key)) result[key] = value;
+            }
+        }
+        catch { }
+        return result;
     }
 
     private static int Score(string name)
     {
-        var value = name.ToLowerInvariant();
+        var s = name.ToLowerInvariant();
         var score = 0;
-
-        if (value.Contains("general")) score += 100;
-        if (value.Contains("alt")) score += 25;
-        if (value.Contains("recommended") || value.Contains("default")) score += 15;
-        if (value.Contains("discord")) score += 5;
-        if (value.Contains("youtube")) score += 2;
-
+        if (s.Contains("general")) score += 100;
+        if (s.Contains("alt")) score += 25;
+        if (s.Contains("recommended") || s.Contains("default")) score += 15;
+        if (s.Contains("discord")) score += 5;
+        if (s.Contains("youtube")) score += 2;
         return score;
     }
 }
