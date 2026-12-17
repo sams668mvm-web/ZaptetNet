@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-# v1.5.5: adaptive window. Wraps the whole window content in a ScrollViewer so that
+# v1.5.6: adaptive window. Wraps the whole window content in a ScrollViewer so that
 # nothing (folder buttons, command box) falls outside the visible area in a small window.
 $xamlFile = Join-Path (Get-Location) "MainWindow.xaml"
 $codeFile = Join-Path (Get-Location) "MainWindow.xaml.cs"
@@ -22,11 +22,10 @@ if (-not $raw.Contains('x:Name="RootScroll"')) {
     $scroll = $doc.CreateElement("ScrollViewer", $ns)
     $a = $doc.CreateAttribute("x", "Name", $xns); $a.Value = "RootScroll"; [void]$scroll.Attributes.Append($a)
     $scroll.SetAttribute("VerticalScrollBarVisibility", "Auto")
-    $scroll.SetAttribute("HorizontalScrollBarVisibility", "Auto")
+    $scroll.SetAttribute("HorizontalScrollBarVisibility", "Disabled")
 
     $grid = $doc.CreateElement("Grid", $ns)
     $grid.SetAttribute("MinHeight", "{Binding ViewportHeight, ElementName=RootScroll}")
-    $grid.SetAttribute("MinWidth", "{Binding ViewportWidth, ElementName=RootScroll}")
 
     [void]$win.ReplaceChild($scroll, $child)
     [void]$scroll.AppendChild($grid)
@@ -34,7 +33,7 @@ if (-not $raw.Contains('x:Name="RootScroll"')) {
 
     # Window attributes: resizable, small minimum size, no SizeToContent.
     if ($win.GetAttribute("ResizeMode") -in @("CanMinimize","NoResize")) { $win.SetAttribute("ResizeMode", "CanResize") }
-    $mw = $win.GetAttribute("MinWidth");  if ($mw -and [double]$mw -gt 640) { $win.SetAttribute("MinWidth", "640") }
+    $mw = $win.GetAttribute("MinWidth");  if ($mw -and [double]$mw -gt 720) { $win.SetAttribute("MinWidth", "720") }
     $mh = $win.GetAttribute("MinHeight"); if ($mh -and [double]$mh -gt 440) { $win.SetAttribute("MinHeight", "440") }
     if ($win.HasAttribute("SizeToContent")) { [void]$win.RemoveAttribute("SizeToContent") }
 
@@ -47,12 +46,12 @@ if (-not $raw.Contains('x:Name="RootScroll"')) {
 }
 
 $code = Get-Content -Raw -Encoding UTF8 $codeFile
-if (-not $code.Contains("// v1.5.5 adaptive size")) {
+if (-not $code.Contains("// v1.5.6 adaptive size")) {
     $m = [regex]::Match($code, 'InitializeComponent\(\);')
     if (-not $m.Success) { throw "Не найден InitializeComponent() в MainWindow.xaml.cs." }
     $clamp = @'
 
-        // v1.5.5 adaptive size: never open larger than the visible work area.
+        // v1.5.6 adaptive size: never open larger than the visible work area.
         {
             var wa = SystemParameters.WorkArea;
             if (!double.IsNaN(Width) && Width > wa.Width - 16) Width = Math.Max(MinWidth, wa.Width - 16);
@@ -65,7 +64,7 @@ if (-not $code.Contains("// v1.5.5 adaptive size")) {
 }
 
 $project = Get-Content -Raw -Encoding UTF8 $projectFile
-$project = [regex]::Replace($project,'<Version>[^<]+</Version>','<Version>1.5.5</Version>')
-$project = [regex]::Replace($project,'<FileVersion>[^<]+</FileVersion>','<FileVersion>1.5.5.0</FileVersion>')
+$project = [regex]::Replace($project,'<Version>[^<]+</Version>','<Version>1.5.6</Version>')
+$project = [regex]::Replace($project,'<FileVersion>[^<]+</FileVersion>','<FileVersion>1.5.6.0</FileVersion>')
 Set-Content $projectFile $project -Encoding UTF8
-Write-Host "NeVZapret v1.5.5 patch applied."
+Write-Host "NeVZapret v1.5.6 patch applied."

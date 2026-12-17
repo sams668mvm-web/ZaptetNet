@@ -118,6 +118,7 @@ public static class AutoProfileDiscovery
 
         var best = candidates.OrderByDescending(c => c.Score)
             .ThenBy(c => c.FilePath, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        if (best is not null) EnsureUserLists(Path.GetDirectoryName(Path.GetFullPath(best.FilePath))!);
         var limit = timedOut ? " Поиск остановлен по таймауту (5 с)." : queue.Count > 0 ? " Достигнут лимит обхода каталогов." : "";
         var details = $"Корень: {root}. Каталогов проверено: {visited}. BAT найдено: {found}. " +
             $"Профилей распознано: {parsed}. Пропущено: {rejected}. Ошибок доступа: {errors}." +
@@ -128,6 +129,25 @@ public static class AutoProfileDiscovery
 
     public static AutoProfileCandidate? FindBest(string root, string executablePath, string bundleDirectory) =>
         Search(root, executablePath, bundleDirectory).Best;
+
+    /// <summary>Creates the *-user.txt lists that service.bat (load_user_lists) would create; the engine fails without them.</summary>
+    private static void EnsureUserLists(string directory)
+    {
+        try
+        {
+            var lists = Path.Combine(directory, "lists");
+            if (!Directory.Exists(lists)) return;
+            void Make(string name, string content)
+            {
+                var f = Path.Combine(lists, name);
+                if (!File.Exists(f)) File.WriteAllText(f, content);
+            }
+            Make("ipset-exclude-user.txt", "203.0.113.113/32\r\n");
+            Make("list-general-user.txt", "# Never leave this file empty\r\ndomain.example.abc\r\n");
+            Make("list-exclude-user.txt", "domain.example.abc\r\n");
+        }
+        catch { }
+    }
 
     private static readonly Regex WinwsExeRegex = new(@"winws2?\.exe""?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
