@@ -24,7 +24,8 @@ public static class AutoProfileDiscovery
     private static readonly string[] ExcludedDirectories =
         { ".git", ".vs", "packages", "obj", "$RECYCLE.BIN", "System Volume Information" };
     private static readonly Regex SetRegex =
-        new(@"^\s*set\s+""?([A-Za-z_][A-Za-z0-9_]*)=(.*?)""?\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+        new(@"^[\s(]*set\s+(?:""?)([A-Za-z_][A-Za-z0-9_]*)=(.*)$", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex ContinuationRegex = new(@"\^\s*\r?\n", RegexOptions.Compiled);
 
     public static AutoProfileSearchResult Search(string selectedRoot, string executablePath, string? bundleDirectory)
     {
@@ -132,10 +133,14 @@ public static class AutoProfileDiscovery
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            foreach (Match m in SetRegex.Matches(File.ReadAllText(file)))
+            // Join "^" line continuations so multi-line set values are read whole.
+            var text = ContinuationRegex.Replace(File.ReadAllText(file), " ");
+            foreach (Match m in SetRegex.Matches(text))
             {
                 var key = m.Groups[1].Value;
-                var value = m.Groups[2].Value.Trim().Trim('"');
+                var value = m.Groups[2].Value.Trim().TrimEnd(')').Trim();
+                if (value.EndsWith('"')) value = value[..^1];
+                value = value.Trim();
                 if (!result.ContainsKey(key)) result[key] = value;
             }
         }
