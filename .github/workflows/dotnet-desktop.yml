@@ -1,4 +1,4 @@
-name: Build NeVZapret v1.5.6
+name: Build NeVZapret v1.5.7
 on:
   push:
     branches: [main]
@@ -11,26 +11,27 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - name: Apply v1.5.1 update
+      - name: Apply legacy source updates
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.1.ps1
-      - name: Apply v1.5.2 UI update
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.1.ps1
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.2.ps1
+      - name: Apply v1.5.7 backend fixes
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.2.ps1
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.7.ps1
       - name: Verify
         shell: pwsh
         run: |
-          $main = Get-Content "MainWindow.xaml.cs" -Raw
-          $xaml = Get-Content "MainWindow.xaml" -Raw
           $project = Get-Content "NeVZapret.csproj" -Raw
-          if (-not $main.Contains("UpdateBatProfileStatus")) { throw "BAT scan integration missing" }
-          if (-not $xaml.Contains('x:Name="BatProfileCheck"')) { throw "BAT diagnostics UI missing" }
-          if (-not $xaml.Contains('x:Name="RootScroll"')) { throw "Scroll wrapper missing" }
-          if (-not $project.Contains("<Version>1.5.6</Version>")) { throw "Version is not 1.5.6" }
+          $discovery = Get-Content "Profiles/AutoProfileDiscovery.cs" -Raw
+          $expander = Get-Content "Engine/ArgumentExpander.cs" -Raw
+          if (-not $project.Contains("<Version>1.5.7</Version>")) { throw "Version is not 1.5.7" }
+          if ($discovery -match "203\.0\.113\.113|domain\.example\.abc|EnsureUserLists") { throw "Synthetic lists remain" }
+          if (-not $expander.Contains("%LUA%")) { throw "LUA expansion missing" }
       - name: Publish
         shell: pwsh
         run: dotnet publish "NeVZapret.csproj" -c Release -r win-x64 --self-contained false -o "publish"
       - uses: actions/upload-artifact@v4
         with:
-          name: NeVZapret-win-x64-v1.5.6
+          name: NeVZapret-win-x64-v1.5.7
           path: publish/
