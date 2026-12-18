@@ -1,4 +1,4 @@
-name: Build NeVZapret v1.5.8
+name: Build NeVZapret v1.6.0
 on:
   push:
     branches: [main]
@@ -19,24 +19,41 @@ jobs:
       - name: Apply v1.5.7 backend fixes
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.7.ps1
-      - name: Apply v1.5.8 Zapret 2.0 integration fixes
+      - name: Apply v1.6.0 Zapret 2.0 integration fixes
         shell: pwsh
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.8.ps1
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.6.0.ps1
+      - name: Apply v1.6.0 (bundled engine, TCP timestamps, Telegram lists)
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.6.0.ps1
       - name: Verify
         shell: pwsh
         run: |
           $project = Get-Content "NeVZapret.csproj" -Raw
           $discovery = Get-Content "Profiles/AutoProfileDiscovery.cs" -Raw
           $expander = Get-Content "Engine/ArgumentExpander.cs" -Raw
-          if (-not $project.Contains("<Version>1.5.8</Version>")) { throw "Version is not 1.5.8" }
+          if (-not $project.Contains("<Version>1.6.0</Version>")) { throw "Version is not 1.6.0" }
           if (-not $discovery.Contains("EnsureUserLists")) { throw "Zapret user-list preparation missing" }
           if (-not $discovery.Contains("game_filter.enabled")) { throw "Game Filter config support missing" }
           if (-not $discovery.Contains("youtube_ws.enabled")) { throw "YouTube WS config support missing" }
+          if (-not (Get-Content "MainWindow.xaml.cs" -Raw).Contains("TcpTimestamps.EnsureEnabled")) { throw "v1.6.0 hook missing" }
           if (-not $expander.Contains("%LUA%")) { throw "LUA expansion missing" }
       - name: Publish
         shell: pwsh
         run: dotnet publish "NeVZapret.csproj" -c Release -r win-x64 --self-contained false -o "publish"
+      - name: Bundle Zapret engine from repository
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path . -Recurse -File -Include winws2.exe,winws.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '[\\/](publish|obj|\.git)[\\/]' } | Select-Object -First 1
+          if (-not $exe) { Write-Host "Папка с Zapret в репозитории не найдена: движок не встраивается."; exit 0 }
+          $dir = $exe.Directory
+          if ($dir.Name -ieq "bin") { $dir = $dir.Parent }
+          Write-Host "Встраиваем движок из: $($dir.FullName)"
+          New-Item -ItemType Directory -Force -Path "publish/engine" | Out-Null
+          Copy-Item -Path (Join-Path $dir.FullName "*") -Destination "publish/engine" -Recurse -Force
+          Get-ChildItem "publish/engine" -Recurse -Filter "*.backup" | Remove-Item -Force
+          "Источник: $($dir.Name); коммит: $env:GITHUB_SHA" | Set-Content "publish/engine/ENGINE_VERSION.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: NeVZapret-win-x64-v1.5.8
+          name: NeVZapret-win-x64-v1.6.0
           path: publish/
