@@ -1,4 +1,4 @@
-name: Build NeVZapret v1.5.7
+name: Build NeVZapret v1.5.8
 on:
   push:
     branches: [main]
@@ -19,19 +19,24 @@ jobs:
       - name: Apply v1.5.7 backend fixes
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.7.ps1
+      - name: Apply v1.5.8 Zapret 2.0 integration fixes
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/Apply-v1.5.8.ps1
       - name: Verify
         shell: pwsh
         run: |
           $project = Get-Content "NeVZapret.csproj" -Raw
           $discovery = Get-Content "Profiles/AutoProfileDiscovery.cs" -Raw
           $expander = Get-Content "Engine/ArgumentExpander.cs" -Raw
-          if (-not $project.Contains("<Version>1.5.7</Version>")) { throw "Version is not 1.5.7" }
-          if ($discovery -match "203\.0\.113\.113|domain\.example\.abc|EnsureUserLists") { throw "Synthetic lists remain" }
+          if (-not $project.Contains("<Version>1.5.8</Version>")) { throw "Version is not 1.5.8" }
+          if (-not $discovery.Contains("EnsureUserLists")) { throw "Zapret user-list preparation missing" }
+          if (-not $discovery.Contains("game_filter.enabled")) { throw "Game Filter config support missing" }
+          if (-not $discovery.Contains("youtube_ws.enabled")) { throw "YouTube WS config support missing" }
           if (-not $expander.Contains("%LUA%")) { throw "LUA expansion missing" }
       - name: Publish
         shell: pwsh
         run: dotnet publish "NeVZapret.csproj" -c Release -r win-x64 --self-contained false -o "publish"
       - uses: actions/upload-artifact@v4
         with:
-          name: NeVZapret-win-x64-v1.5.7
+          name: NeVZapret-win-x64-v1.5.8
           path: publish/
